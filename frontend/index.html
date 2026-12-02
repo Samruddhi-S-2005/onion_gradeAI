@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Onion Grade AI</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#1B5E20">
+    <link rel="stylesheet" href="css/style.css">
+    <script>
+        window.onerror = function(msg, url, line) {
+            document.body.innerHTML += '<div style="color:red; background:white; padding:10px; z-index:9999; position:absolute; top:0; left:0; width:100%;">JS Error: ' + msg + ' on line ' + line + '</div>';
+        };
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then(function(registrations) {
+                for(let registration of registrations) {
+                    registration.unregister();
+                }
+            });
+        }
+    </script>
+</head>
+<body>
+    <!-- Topbar (Hidden on Splash) -->
+    <header id="topbar" class="hidden">
+        <div class="logo">ONION GRADE AI</div>
+        <div class="status-indicator">
+            <span id="ai-mode-badge" class="badge">DEMO INFERENCE</span>
+            <span id="network-badge" class="badge">ONLINE</span>
+        </div>
+    </header>
+
+    <!-- App Container -->
+    <main id="app-container">
+        
+        <!-- Splash Screen -->
+        <section id="view-splash" class="view active">
+            <div class="splash-content">
+                <h1>ONION GRADE AI</h1>
+                <p>AI-Powered Onion Quality Assessment for Smarter Procurement</p>
+                <div class="splash-visual">
+                    <div class="pulse-circle"></div>
+                </div>
+                <button class="btn primary large" onclick="navTo('dashboard')">Start Inspection</button>
+            </div>
+        </section>
+
+        <!-- Dashboard -->
+        <section id="view-dashboard" class="view hidden">
+            <h2>Dashboard</h2>
+            <div class="dashboard-stats">
+                <div class="stat-card">
+                    <h3>Total Inspections</h3>
+                    <p id="dash-total">0</p>
+                </div>
+                <div class="stat-card">
+                    <h3>Avg Grade A %</h3>
+                    <p id="dash-grade-a">0%</p>
+                </div>
+                <div class="stat-card">
+                    <h3>Requires Review</h3>
+                    <p id="dash-review">0</p>
+                </div>
+            </div>
+            <div class="actions">
+                <button class="btn primary" onclick="navTo('new-inspection')">New Inspection</button>
+            </div>
+        </section>
+
+        <!-- New Inspection / Lot Details -->
+        <section id="view-new-inspection" class="view hidden">
+            <h2>New Inspection</h2>
+            <form id="inspection-form" onsubmit="event.preventDefault(); goToCapture();">
+                <div class="form-group">
+                    <label>Lot ID</label>
+                    <input type="text" id="lot-id" required placeholder="e.g., LOT-2026-001">
+                </div>
+                <div class="form-group">
+                    <label>Procurement Center</label>
+                    <select id="center" required>
+                        <option value="Nashik APMC">Nashik APMC</option>
+                        <option value="Lasalgaon">Lasalgaon</option>
+                        <option value="Pimpalgaon">Pimpalgaon</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Supplier / Farmer</label>
+                    <input type="text" id="supplier" required placeholder="Name">
+                </div>
+                <div class="form-group">
+                    <label>Operator</label>
+                    <input type="text" id="operator" required placeholder="Operator ID">
+                </div>
+                <button type="submit" class="btn primary">Continue to Image Capture</button>
+            </form>
+        </section>
+
+        <!-- Image Capture -->
+        <section id="view-capture" class="view hidden">
+            <h2>Capture Image</h2>
+            <div class="camera-container">
+                <video id="camera-preview" autoplay playsinline></video>
+                <canvas id="camera-canvas" class="hidden"></canvas>
+                <img id="image-preview" class="hidden" alt="Preview">
+            </div>
+            <div class="capture-actions" id="capture-actions">
+                <button class="btn" onclick="captureImage()">Capture Camera</button>
+                <label class="btn">
+                    Upload Image
+                    <input type="file" id="file-upload" accept="image/*" class="hidden" onchange="handleFileUpload(event)">
+                </label>
+                <button class="btn secondary" onclick="useDemoImage()">Use Demo Image</button>
+            </div>
+            <div class="preview-actions hidden" id="preview-actions">
+                <button class="btn" onclick="retakeImage()">Retake</button>
+                <button class="btn primary" onclick="analyzeImage()">Analyze Image</button>
+            </div>
+        </section>
+
+        <!-- AI Analysis (Loading) -->
+        <section id="view-analysis" class="view hidden">
+            <h2>Analyzing Onion Lot...</h2>
+            <div class="analysis-stages">
+                <p id="stage-1" class="stage">⏳ Image preprocessing...</p>
+                <p id="stage-2" class="stage">⏳ Onion detection...</p>
+                <p id="stage-3" class="stage">⏳ Defect classification...</p>
+                <p id="stage-4" class="stage">⏳ Quality calculation...</p>
+            </div>
+        </section>
+
+        <!-- AI Inspection Result -->
+        <section id="view-results" class="view hidden">
+            <h2>AI Inspection Result</h2>
+            <div class="result-layout">
+                <div class="image-container">
+                    <canvas id="annotated-canvas"></canvas>
+                </div>
+                
+                <div class="stats-container">
+                    <div class="stats-row">
+                        <div class="stat-box">
+                            <span class="val" id="res-total">0</span>
+                            <span class="lbl">TOTAL</span>
+                        </div>
+                        <div class="stat-box">
+                            <span class="val" id="res-gradea">0</span>
+                            <span class="lbl">GRADE A</span>
+                        </div>
+                        <div class="stat-box">
+                            <span class="val" id="res-defects">0</span>
+                            <span class="lbl">DEFECTS</span>
+                        </div>
+                    </div>
+                    
+                    <div class="breakdown">
+                        <div class="breakdown-item"><span class="lbl">Grade A</span> <span class="val" id="res-pct-gradea">0%</span></div>
+                        <div class="breakdown-item"><span class="lbl">Rotten</span> <span class="val" id="res-pct-rotten">0%</span></div>
+                        <div class="breakdown-item"><span class="lbl">Sprouted</span> <span class="val" id="res-pct-sprouted">0%</span></div>
+                        <div class="breakdown-item"><span class="lbl">Damaged</span> <span class="val" id="res-pct-damaged">0%</span></div>
+                        <div class="breakdown-item"><span class="lbl">Undersized</span> <span class="val" id="res-pct-undersized">0%</span></div>
+                    </div>
+                    
+                    <div class="quality-card">
+                        <h3>QUALITY STATUS</h3>
+                        <h2 id="res-status">PENDING</h2>
+                        <p class="urs-text">URS: <span id="res-pct-urs">0%</span></p>
+                    </div>
+                </div>
+            </div>
+            <div class="actions">
+                <button class="btn primary" onclick="saveInspection()">Save Inspection & Generate Report</button>
+            </div>
+        </section>
+
+        <!-- Report View -->
+        <section id="view-report" class="view hidden">
+            <div id="report-content" class="report-content">
+                <div class="report-header">
+                    <h2>ONION GRADE AI</h2>
+                    <p>Digital Onion Quality Assessment Report</p>
+                </div>
+                <div class="report-details" id="report-details">
+                    <!-- Populated by JS -->
+                </div>
+                <div class="report-images">
+                    <!-- Images go here -->
+                </div>
+                <div class="report-footer">
+                    <p>AI-assisted inspection. Final procurement decision remains with authorized personnel.</p>
+                </div>
+            </div>
+            <div class="actions no-print">
+                <button class="btn primary" onclick="window.print()">Print / Download PDF</button>
+                <button class="btn" onclick="navTo('dashboard')">Back to Dashboard</button>
+            </div>
+        </section>
+
+        <!-- History -->
+        <section id="view-history" class="view hidden">
+            <h2>Inspection History</h2>
+            <div class="history-list" id="history-list">
+                <!-- Populated by JS -->
+            </div>
+        </section>
+
+        <!-- Settings -->
+        <section id="view-settings" class="view hidden">
+            <h2>Settings</h2>
+            
+            <div class="stat-card" style="text-align:left; margin-bottom: 20px;">
+                <h3 style="margin-bottom: 10px;">Connection Diagnostics</h3>
+                <p style="font-size: 1rem; color: var(--text-main); margin-bottom: 5px;">Frontend: <strong style="color:var(--primary-color)">OK</strong></p>
+                <p style="font-size: 1rem; color: var(--text-main); margin-bottom: 5px;">Backend: <strong id="diag-backend">Checking...</strong></p>
+                <p style="font-size: 1rem; color: var(--text-main); margin-bottom: 5px;">AI Mode: <strong id="diag-ai-mode">DEMO MODE</strong></p>
+                <p style="font-size: 1rem; color: var(--text-main);">Offline cache: <strong id="diag-cache">Not available</strong></p>
+            </div>
+
+            <div class="form-group">
+                <label>AI Mode</label>
+                <select id="settings-ai-mode" onchange="updateAIMode()">
+                    <option value="DEMO">DEMO MODE</option>
+                    <option value="YOLO11">YOLO11 MODEL</option>
+                </select>
+            </div>
+            <button class="btn danger" onclick="clearData()">Clear Local Data</button>
+        </section>
+
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav id="bottom-nav" class="hidden">
+        <a onclick="navTo('dashboard')" id="nav-dashboard" class="active">Home</a>
+        <a onclick="navTo('new-inspection')" id="nav-new-inspection">New</a>
+        <a onclick="navTo('history')" id="nav-history">History</a>
+        <a onclick="navTo('settings')" id="nav-settings">Settings</a>
+    </nav>
+
+    <script src="js/app.js"></script>
+</body>
+</html>

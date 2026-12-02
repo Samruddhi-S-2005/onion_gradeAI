@@ -1,0 +1,15 @@
+{
+  "name": "Onion Grade AI",
+  "short_name": "OnionGrade",
+  "start_url": "/index.html",
+  "display": "standalone",
+  "background_color": "#F5F7FA",
+  "theme_color": "#1B5E20",
+  "icons": [
+    {
+      "src": "/demo/sample_onion_lot.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg"
+    }
+  ]
+}
